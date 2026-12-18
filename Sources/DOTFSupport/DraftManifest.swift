@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// Scans a DOTF model file and writes a draft vchewing-rerank-v1 manifest.
+/// Scans a DOTF/SJTL model file and writes a draft vchewing-rerank-v1 manifest.
 public func writeDraftManifest(targetPath: String, outputPath: String, out: FileHandle = .standardOutput) throws {
   let targetURL = URL(fileURLWithPath: targetPath).standardizedFileURL
   let outputURL: URL? = outputPath.isEmpty ? nil : URL(fileURLWithPath: outputPath).standardizedFileURL
@@ -64,10 +64,15 @@ func buildDraftManifest(targetPath: String, baseDir: String) throws -> RerankMan
   )
   let bytes = [UInt8](raw.prefix(8))
   let magic = String(bytes: bytes, encoding: .ascii) ?? ""
-  guard magic == "DOTF0001" else {
-    throw makeError("draft manifest: unsupported model format (expected DOTF0001)")
+  if magic == "DOTF0001" {
+    m.identifier = "org.vchewing.rerank.dotf.draft"
+  } else if magic.count == 8, magic.hasPrefix("SJTL"),
+            (magic.dropFirst(4).allSatisfy { $0.isNumber }),
+            ["0001", "0002", "0003", "0004", "0005", "0006"].contains(String(magic.suffix(4))) {
+    m.identifier = "org.vchewing.rerank.sjtl.draft"
+  } else {
+    throw makeError("draft manifest: unsupported model format (expected DOTF0001 or SJTL0001..0006)")
   }
-  m.identifier = "org.vchewing.rerank.dotf.draft"
   do {
     try validateManifest(m)
   } catch {

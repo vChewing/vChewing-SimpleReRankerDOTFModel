@@ -58,7 +58,7 @@ struct DOTFModelTests {
 
   @Test
   func testLoadRejectsInvalidMagic() throws {
-    let data = try Data(contentsOf: DOTFSupportTestsData.manifestURL)
+    let data = try Data(contentsOf: DOTFSupportTestsData.fixtureURL("sjtl/items.tsv"))
     #expect(throws: (any Error).self) { try DOTFModel(data: data) }
     #expect(throws: (any Error).self) { try DOTFModel(data: Data()) }
   }

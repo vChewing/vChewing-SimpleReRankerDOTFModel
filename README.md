@@ -38,9 +38,11 @@ DOTF_MANIFEST=manifest.json swift run reranker
 - `train/train_dotf.py`、`train/dotf_numpy.py`：DOTF0001 模型訓練與 NumPy forward/backward 參考實作。
 - `RawTexts/`：訓練語料（權利屬各作者所有）。
 - `model/dotf.bin`、`manifest.json`：範例模型與 manifest。
+- `Tools/gen_sjtl_testdata.py`：產生 `Sources/DOTFSupportMaterials4Tests/Resources/sjtl/` 的合成 SJTL 測試素材。
 
 ```bash
 make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
+make fixtures  # 重生合成 SJTL 測試素材
 ```
 
 內附範例模型以 `--min-freq 1 --epochs 1500 --lr 3e-3` 訓練，避免低頻字落入 UNK 而扭曲候選分數；`make train` 沿用相同預設。
@@ -72,22 +74,27 @@ make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifes
 內附的範例模型在 `model/dotf.bin`，manifest 在 `manifest.json`。
 詳細訓練腳本與資料在 `train/`、`RawTexts/`。
 
+### SJTL0001–0006
+
+善解輸入法（Bopomola）的 TinyLM 模型格式：支援 f32／int8、v1–v6 header、v6 boundary key 規則。
+可用本套件讀取例如 `tinylm.sjtl`；manifest 的 `model_crc32` 為模型檔的 IEEE CRC32。
+
 ## 產生 draft manifest
 
 ```bash
 reranker --write-draft-manifest <model-file-or-package-dir> [--output <path>]
 ```
 
-支援 DOTF0001 模型檔。
+支援 DOTF0001、SJTL0001–0006 檔案。
 未指定 `--output` 時輸出到 stdout。
 
 ## 目錄
 
 - `Sources/DOTFSupport/`：模型讀取、MCP server、manifest 與 draft manifest 實作。
-- `Sources/DOTFSupportMaterials4Tests/`：測試用模型與 manifest 素材。
+- `Sources/DOTFSupportMaterials4Tests/`：測試用模型與合成 SJTL 素材。
 - `Sources/reranker/`：CLI 入口。
 - `Tests/DOTFSupportTests/`：Swift 測試。
-- `train/`、`RawTexts/`、`model/`、`manifest.json`：訓練與模型相關內容。
+- `train/`、`RawTexts/`、`model/`、`manifest.json`、`Tools/`：訓練與資料生成相關內容。
 
 ## 授權
 

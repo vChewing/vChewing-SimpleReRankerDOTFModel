@@ -4,11 +4,14 @@
 
 import Foundation
 
-/// Loads a DOTF0001 file.
+/// Loads a DOTF0001 or SJTL file.
 func loadModel(modelPath _: String, data: Data) throws -> ModelScorer {
   let bytes = [UInt8](data.prefix(8))
   if bytes.count >= 8, String(bytes: bytes[0 ..< 8], encoding: .ascii) == "DOTF0001" {
     return try DOTFModel(data: data)
   }
-  throw makeError("model: unsupported format (expected DOTF0001)")
+  if bytes.count >= 8, String(bytes: bytes[0 ..< 4], encoding: .ascii) == "SJTL" {
+    return try SJTLModel(data: data)
+  }
+  throw makeError("model: unsupported format (expected DOTF0001 or SJTL0001..0006)")
 }

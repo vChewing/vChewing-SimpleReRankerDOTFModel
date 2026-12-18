@@ -1,4 +1,4 @@
-.PHONY: lint format lintFormat lintFormatUncommitted build test train clean
+.PHONY: lint format lintFormat lintFormatUncommitted build test train fixtures clean
 
 build:
 	swift build -c release
@@ -9,10 +9,13 @@ test:
 train:
 	python3 train/train_dotf.py --corpus RawTexts/GenshinChronicle/sample-article-about-genshin-teyvat-story.txt --out-dir .
 
+fixtures:
+	python3 Tools/gen_sjtl_testdata.py
+
 clean:
 	swift package clean
 	rm -rf .build
-	rm -rf train/__pycache__
+	rm -rf train/__pycache__ Tools/__pycache__
 
 format:
 	@export LC_ALL=C; swiftformat --swiftversion 6.0 --indent 2 ./
