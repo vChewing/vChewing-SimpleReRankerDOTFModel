@@ -7,6 +7,10 @@ import DOTFSupportMaterials4Tests
 import Foundation
 import Testing
 
+private let hasLingxiPackage = FileManager.default.fileExists(
+  atPath: "/tmp/lingxi_pkg/model.onnx"
+)
+
 // MARK: - DraftManifestTests
 
 @Suite
@@ -47,6 +51,7 @@ struct DraftManifestTests {
     )
     }
   }
+
   @Test
   func testPKSMFavoredDraftManifest() throws {
     let fixture = DOTFSupportTestsData.pksmTestdataURL.appendingPathComponent("synthetic-v1-fp16.pksm")
@@ -81,4 +86,13 @@ struct DraftManifestTests {
     #expect(decoded.model.hasSuffix("synthetic-v1-fp16.pksm"))
   }
 
+  @Test(.enabled(if: hasLingxiPackage))
+  func testLingxiDraftManifestIfPackagePresent() throws {
+    let m = try buildDraftManifest(targetPath: "/tmp/lingxi_pkg", baseDir: "/tmp")
+    #expect((m.identifier) == "org.vchewing.rerank.lingxi.draft")
+    #expect((m.model) == "lingxi_pkg/model.onnx")
+    #expect((m.minSyllables) == 1)
+    #expect((m.weight) > 0)
+    #expect((m.maxCandidates) >= 1)
+  }
 }

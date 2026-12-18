@@ -4,8 +4,8 @@
 
 import Foundation
 
-/// Loads a DOTF0001 / SJTL / PKSM file.
-func loadModel(modelPath _: String, data: Data) throws -> ModelScorer {
+/// Loads a DOTF0001 / SJTL / PKSM file or a Lingxi select package's model.onnx.
+func loadModel(modelPath: String, data: Data) throws -> ModelScorer {
   let bytes = [UInt8](data.prefix(8))
   if bytes.count >= 8, String(bytes: bytes[0 ..< 8], encoding: .ascii) == "DOTF0001" {
     return try DOTFModel(data: data)
@@ -17,7 +17,14 @@ func loadModel(modelPath _: String, data: Data) throws -> ModelScorer {
      ["PKSM0001", "PKSM0002"].contains(String(bytes: bytes[0 ..< 8], encoding: .ascii) ?? "") {
     return try PKSMModel(data: data)
   }
+  if URL(fileURLWithPath: modelPath).pathExtension.lowercased() == "onnx" {
+    do {
+      return try LingxiModel(modelPath: modelPath, data: data)
+    } catch {
+      throw makeError("model: lingxi package: \(error.localizedDescription)")
+    }
+  }
   throw makeError(
-    "model: unsupported format (expected DOTF0001, SJTL0001..0006, or PKSM0001/0002)"
+    "model: unsupported format (expected DOTF0001, SJTL0001..0006, PKSM0001/0002, or a Lingxi .onnx package)"
   )
 }

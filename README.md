@@ -92,6 +92,12 @@ swift run -c release dotf-trainer \
 善解輸入法（Bopomola）的 TinyLM 模型格式：支援 f32／int8、v1–v6 header、v6 boundary key 規則。
 可用本套件讀取例如 `tinylm.sjtl`；manifest 的 `model_crc32` 為模型檔的 IEEE CRC32。
 
+### Lingxi select package（`model.onnx`）
+
+靈犀注音「0c-sequence-d512」select package：需要 `model.onnx` 與同目錄的 `manifest.json`、`vocab.json`。
+模型需要 `readingChain`（Bopomola 注音字串，尾端聲調）。單音節會走 text mode（需非空 context），一般模式需 2–32 個音節。
+套件內模型／詞彙會驗證 SHA-256 與 dictionary hash。
+
 ### PKSM0001–0002（Project Key）
 
 Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 FP16、PKSM0002 為 per-row 對稱 INT8，可選 self-normalized 旗標。
@@ -104,7 +110,7 @@ Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 F
 reranker --write-draft-manifest <model-file-or-package-dir> [--output <path>]
 ```
 
-支援 DOTF0001、SJTL0001–0006、PKSM0001／PKSM0002 檔案。
+支援 DOTF0001、SJTL0001–0006、PKSM0001／PKSM0002 檔案、Lingxi select 目錄或其 `model.onnx`。
 未指定 `--output` 時輸出到 stdout。PKSM 的 draft 以模型 header 的 context 推導 `context_runes` 與 `max_syllables`；policy 數值（weight／margin／tau）仍需另行校準。
 
 ## 目錄

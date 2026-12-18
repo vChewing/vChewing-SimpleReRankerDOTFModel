@@ -4,7 +4,8 @@
 
 import Foundation
 
-/// Scans a DOTF/SJTL/PKSM model file and writes a draft vchewing-rerank-v1 manifest.
+/// Scans a DOTF/SJTL/PKSM model file, a Lingxi select package directory, or its
+/// model.onnx and writes a draft vchewing-rerank-v1 manifest.
 public func writeDraftManifest(targetPath: String, outputPath: String, out: FileHandle = .standardOutput) throws {
   let targetURL = URL(fileURLWithPath: targetPath).standardizedFileURL
   let outputURL: URL? = outputPath.isEmpty ? nil : URL(fileURLWithPath: outputPath).standardizedFileURL
@@ -42,10 +43,16 @@ func buildDraftManifest(targetPath: String, baseDir: String) throws -> RerankMan
   guard fm.fileExists(atPath: targetPath, isDirectory: &isDir) else {
     throw makeError("draft manifest: \(targetPath): no such file or directory")
   }
+  var modelPath = targetPath
   if isDir.boolValue {
-    throw makeError("draft manifest: \(targetPath) must be a model file")
+    modelPath = URL(fileURLWithPath: targetPath).appendingPathComponent("model.onnx").path
+    var modelIsDir: ObjCBool = false
+    guard fm.fileExists(atPath: modelPath, isDirectory: &modelIsDir), !modelIsDir.boolValue else {
+      throw makeError(
+        "draft manifest: \(targetPath) must be a model file or a Lingxi select directory containing model.onnx"
+      )
+    }
   }
-  let modelPath = targetPath
   let raw: Data
   do {
     raw = try Data(contentsOf: URL(fileURLWithPath: modelPath))
@@ -68,6 +75,7 @@ func buildDraftManifest(targetPath: String, baseDir: String) throws -> RerankMan
     m.identifier = "org.vchewing.rerank.dotf.draft"
   } else if magic.count == 8, magic.hasPrefix("SJTL"),
             (magic.dropFirst(4).allSatisfy { $0.isNumber }),
+            magic.count >= 8,
             ["0001", "0002", "0003", "0004", "0005", "0006"].contains(String(magic.suffix(4))) {
     m.identifier = "org.vchewing.rerank.sjtl.draft"
   } else if magic == "PKSM0001" || magic == "PKSM0002" {
@@ -81,9 +89,23 @@ func buildDraftManifest(targetPath: String, baseDir: String) throws -> RerankMan
     m.contextRunes = min(max(info.context, 1), 256)
     m.minSyllables = 1
     m.maxSyllables = min(max(info.context - 1, 1), 64)
+  } else if URL(fileURLWithPath: modelPath).pathExtension.lowercased() == "onnx" {
+    let info: LingxiPackageInfo
+    do {
+      info = try LingxiModel.inspect(modelPath: modelPath, data: raw)
+    } catch {
+      throw makeError("draft manifest: \(error.localizedDescription)")
+    }
+    m.identifier = "org.vchewing.rerank.lingxi.draft"
+    m.weight = info.weight
+    m.margin = info.margin
+    m.contextRunes = info.contextRunes
+    m.maxCandidates = info.maxCandidates
+    m.minSyllables = 1
+    m.maxSyllables = info.maxSyllables
   } else {
     throw makeError(
-      "draft manifest: unsupported model format (expected DOTF0001, SJTL0001..0006, or PKSM0001/0002)"
+      "draft manifest: unsupported model format (expected DOTF0001, SJTL0001..0006, PKSM0001/0002, or model.onnx)"
     )
   }
   do {
