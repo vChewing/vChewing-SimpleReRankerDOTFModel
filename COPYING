@@ -1,0 +1,24 @@
+The DOTFSupport is provided under:
+
+  SPDX-License-Identifier: LGPL-3.0-or-later
+
+Being under the terms of the LGPL v3.0 License or Later,
+according with:
+
+  LICENSES/preferred/LGPL-3.0-or-later
+
+With some exceptions, as stated at:
+
+  LICENSES/exceptions/CUSTOM_LGPLv3_EXCEPTION.md
+
+for more details.
+
+All contributions to the DOTFSupport are subject to this COPYING file.
+
+------------------
+
+The source code in this repository is licensed under LGPL-3.0-or-later.
+The training corpus under `RawTexts/` is not covered by that license; its
+rights belong to the respective authors.
+
+$ EOF.

@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# SwiftPM
+/.build/
+/.swiftpm/
+/Package.resolved
+
+# Generated binaries
+/bin/
+/reranker
+
+# Python artifacts
+*.test
+*.out
+*.prof
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.tmp/
+*.log
+*.tmp
+*.swp
+*~

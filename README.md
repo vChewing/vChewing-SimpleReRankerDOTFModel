@@ -1,0 +1,94 @@
+# DOTFSupport（Swift Package）
+
+本倉是 `vChewing-LibVanguard` 的一部分，獨立出來是為了承載 DOTF 重排器所需的訓練工具集與模型素材。
+套件內容為 `vChewing-LibVanguard` 內 `DOTFSupport` target 的對位實作，提供 vChewing 衛星應用所需的純評分重排器：
+以 stdio MCP（JSON-RPC 2.0）接收候選字路徑，回傳每個候選的模型分數；加權融合、margin 與 tau 的判斷由宿主負責。
+
+與 `vChewing-LibVanguard` 的 `DOTFSupport` 同步時，唯一刻意的實作差異是本倉沿用獨立的 CRC32 實作，不依賴 `SwiftExtension`。
+
+## 版本支援
+
+只支援兩種 Toolchain：
+
+- **Swift 5.10.0**：使用 `Package@swift-5.10.swift`（static library、無平台限制、無測試目標）。
+- **Swift 6.4 以上**：使用 `Package.swift`（dynamic library、macOS 12+、含測試）。
+
+`Package@swift-6.0.swift`～`Package@swift-6.3.swift` 是封堵檔，於 manifest 載入時直接 `#error` 提示。
+此配置與 `vChewing-LibVanguard` 的版本策略一致。
+
+## 建置與測試
+
+```bash
+swift build -c release
+swift test
+```
+
+執行（預設讀 `DOTF_MANIFEST` 或目前目錄的 `manifest.json`）：
+
+```bash
+DOTF_MANIFEST=manifest.json swift run reranker
+```
+
+亦可直接執行建置出的 `reranker` 二進位。
+
+## 訓練與測試素材
+
+先前的 Go 實作已移除；倉庫保留 Python 訓練腳本與資料生成工具：
+
+- `train/train_dotf.py`、`train/dotf_numpy.py`：DOTF0001 模型訓練與 NumPy forward/backward 參考實作。
+- `RawTexts/`：訓練語料（權利屬各作者所有）。
+- `model/dotf.bin`、`manifest.json`：範例模型與 manifest。
+
+```bash
+make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
+```
+
+內附範例模型以 `--min-freq 1 --epochs 1500 --lr 3e-3` 訓練，避免低頻字落入 UNK 而扭曲候選分數；`make train` 沿用相同預設。
+
+`train/train_dotf.py` 只訓練模型並更新既有 `manifest.json` 的 `model` 與 `model_crc32`；不會生成或改寫宿主政策欄位（如 `weight`、`margin`、`tau`、`max_candidates`）。新模型需要 manifest 時，請以 `reranker --write-draft-manifest` 產生保守 draft，再由宿主端另行調校政策值；若訓練輸出目錄沒有既有的 `manifest.json`，訓練器會寫出模型並提示上述指令。
+
+## MCP 契約（scores-only）
+
+- Transport：stdin/stdout，一行一個 JSON-RPC 2.0 物件，UTF-8。
+- 方法：`initialize`、`ping`、`tools/list`、`tools/call`（tool：`rerank`）。
+- `tools/call` 的成功結果：
+
+```json
+{
+  "generation": 7,
+  "scores": [-0.85, -1.2]
+}
+```
+
+`scores` 永遠與 `candidates` 等長、同序且為有限數值；舊的 `selected`／`order`／`confidence` 不再出現。
+模型失敗、長度不符或非有限值時，回傳與候選等長的全 0 分數，讓宿主 fail-open 維持統計首選；單次請求的逾時由宿主控制（目前預設 2 秒）。
+分數由模型以 log10 機率計算，再依 manifest 的 `score_base`（`log10`、`e`／`ln`、`log2`）換算。
+
+## 支援的模型格式
+
+### DOTF0001
+
+本倉對應的原始模型格式：magic `DOTF0001`＋JSON header＋float32 tensors，char-level pre-LN causal transformer。
+內附的範例模型在 `model/dotf.bin`，manifest 在 `manifest.json`。
+詳細訓練腳本與資料在 `train/`、`RawTexts/`。
+
+## 產生 draft manifest
+
+```bash
+reranker --write-draft-manifest <model-file-or-package-dir> [--output <path>]
+```
+
+支援 DOTF0001 模型檔。
+未指定 `--output` 時輸出到 stdout。
+
+## 目錄
+
+- `Sources/DOTFSupport/`：模型讀取、MCP server、manifest 與 draft manifest 實作。
+- `Sources/DOTFSupportMaterials4Tests/`：測試用模型與 manifest 素材。
+- `Sources/reranker/`：CLI 入口。
+- `Tests/DOTFSupportTests/`：Swift 測試。
+- `train/`、`RawTexts/`、`model/`、`manifest.json`：訓練與模型相關內容。
+
+## 授權
+
+LGPL-3.0-or-later，見 `COPYING`、`LICENSES/preferred/LGPL-3.0-or-later` 與 `LICENSES/exceptions/CUSTOM_LGPLv3_EXCEPTION.md`。
