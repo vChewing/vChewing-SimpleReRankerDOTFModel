@@ -38,9 +38,11 @@ DOTF_MANIFEST=manifest.json swift run reranker
 - `train/train_dotf.py`、`train/dotf_numpy.py`：DOTF0001 模型訓練與 NumPy forward/backward 參考實作。
 - `RawTexts/`：訓練語料（權利屬各作者所有）。
 - `model/dotf.bin`、`manifest.json`：範例模型與 manifest。
+- `Tools/gen_pksm_testdata.py`：以同一組 INMU 例句產生 `Resources/pksm/` 的合成 PKSM0001／PKSM0002 測試素材與 golden。
 
 ```bash
 make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
+make fixtures  # 重生合成 PKSM 測試素材
 ```
 
 內附範例模型以 `--min-freq 1 --epochs 1500 --lr 3e-3` 訓練，避免低頻字落入 UNK 而扭曲候選分數；`make train` 沿用相同預設。
@@ -72,22 +74,28 @@ make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifes
 內附的範例模型在 `model/dotf.bin`，manifest 在 `manifest.json`。
 詳細訓練腳本與資料在 `train/`、`RawTexts/`。
 
+### PKSM0001–0002（Project Key）
+
+Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 FP16、PKSM0002 為 per-row 對稱 INT8，可選 self-normalized 旗標。
+分數為整句（含句尾 `[SEP]`）的 log10 機率；**不讀 `readingChain`**。上下文依 Project Key 宿主規則處理：最近 62 個漢字、略過軟標點、其他非漢字折成 `[SEP][CLS]` 邊界，並依最長候選截 prefix。
+模型檔為使用者自備的資料（Project Key 發行版所附權重為 CC-BY-SA-4.0）；本倉只含自製合成 fixture，不含真模型或第三方程式碼。
+
 ## 產生 draft manifest
 
 ```bash
 reranker --write-draft-manifest <model-file-or-package-dir> [--output <path>]
 ```
 
-支援 DOTF0001 模型檔。
-未指定 `--output` 時輸出到 stdout。
+支援 DOTF0001、PKSM0001／PKSM0002 檔案。
+未指定 `--output` 時輸出到 stdout。PKSM 的 draft 以模型 header 的 context 推導 `context_runes` 與 `max_syllables`；policy 數值（weight／margin／tau）仍需另行校準。
 
 ## 目錄
 
 - `Sources/DOTFSupport/`：模型讀取、MCP server、manifest 與 draft manifest 實作。
-- `Sources/DOTFSupportMaterials4Tests/`：測試用模型與 manifest 素材。
+- `Sources/DOTFSupportMaterials4Tests/`：測試用模型與合成 PKSM 素材。
 - `Sources/reranker/`：CLI 入口。
 - `Tests/DOTFSupportTests/`：Swift 測試。
-- `train/`、`RawTexts/`、`model/`、`manifest.json`：訓練與模型相關內容。
+- `train/`、`RawTexts/`、`model/`、`manifest.json`、`Tools/`：訓練與資料生成相關內容。
 
 ## 授權
 

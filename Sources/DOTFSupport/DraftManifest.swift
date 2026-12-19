@@ -4,7 +4,7 @@
 
 import Foundation
 
-/// Scans a DOTF model file and writes a draft vchewing-rerank-v1 manifest.
+/// Scans a DOTF/PKSM model file and writes a draft vchewing-rerank-v1 manifest.
 public func writeDraftManifest(targetPath: String, outputPath: String, out: FileHandle = .standardOutput) throws {
   let targetURL = URL(fileURLWithPath: targetPath).standardizedFileURL
   let outputURL: URL? = outputPath.isEmpty ? nil : URL(fileURLWithPath: outputPath).standardizedFileURL
@@ -64,10 +64,24 @@ func buildDraftManifest(targetPath: String, baseDir: String) throws -> RerankMan
   )
   let bytes = [UInt8](raw.prefix(8))
   let magic = String(bytes: bytes, encoding: .ascii) ?? ""
-  guard magic == "DOTF0001" else {
-    throw makeError("draft manifest: unsupported model format (expected DOTF0001)")
+  if magic == "DOTF0001" {
+    m.identifier = "org.vchewing.rerank.dotf.draft"
+  } else if magic == "PKSM0001" || magic == "PKSM0002" {
+    let info: PKSMConfig
+    do {
+      info = try PKSMModel.inspect(data: raw)
+    } catch {
+      throw makeError("draft manifest: \(error.localizedDescription)")
+    }
+    m.identifier = "org.vchewing.rerank.pksm.draft"
+    m.contextRunes = min(max(info.context, 1), 256)
+    m.minSyllables = 1
+    m.maxSyllables = min(max(info.context - 1, 1), 64)
+  } else {
+    throw makeError(
+      "draft manifest: unsupported model format (expected DOTF0001 or PKSM0001/0002)"
+    )
   }
-  m.identifier = "org.vchewing.rerank.dotf.draft"
   do {
     try validateManifest(m)
   } catch {
