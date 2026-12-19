@@ -12,10 +12,12 @@ computed by an independent Python forward pass below.
 
 from __future__ import annotations
 
+import json
 import math
 import random
 import struct
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -439,7 +441,27 @@ def main():
             )
             item_count += 1
     (OUT / "items-pksm.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"wrote 5 models and {item_count} items to {OUT}")
+    favored_path = OUT / "synthetic-v1-favored.pksm"
+    favored_crc = zlib.crc32(favored_path.read_bytes()) & 0xFFFFFFFF
+    manifest = {
+        "schema": "vchewing-rerank-v1",
+        "weight": 1.0,
+        "margin": 0.0,
+        "tau": 0.0,
+        "context_runes": favored["ctx"],
+        "max_candidates": 8,
+        "min_syllables": 1,
+        "max_syllables": favored["ctx"] - 1,
+        "score_base": "log10",
+        "identifier": "org.vchewing.rerank.pksm.fixture.favored",
+        "model": favored_path.name,
+        "model_crc32": f"{favored_crc:08x}",
+        "model_version": "1",
+    }
+    (OUT / "manifest-favored.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+    print(f"wrote 5 models, {item_count} items, and manifest-favored.json to {OUT}")
 
 
 if __name__ == "__main__":
