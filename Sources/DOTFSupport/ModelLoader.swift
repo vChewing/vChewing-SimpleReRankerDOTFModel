@@ -4,11 +4,17 @@
 
 import Foundation
 
-/// Loads a DOTF0001 file.
+/// Loads a DOTF0001 / PKSM file.
 func loadModel(modelPath _: String, data: Data) throws -> ModelScorer {
   let bytes = [UInt8](data.prefix(8))
   if bytes.count >= 8, String(bytes: bytes[0 ..< 8], encoding: .ascii) == "DOTF0001" {
     return try DOTFModel(data: data)
   }
-  throw makeError("model: unsupported format (expected DOTF0001)")
+  if bytes.count >= 8,
+     ["PKSM0001", "PKSM0002"].contains(String(bytes: bytes[0 ..< 8], encoding: .ascii) ?? "") {
+    return try PKSMModel(data: data)
+  }
+  throw makeError(
+    "model: unsupported format (expected DOTF0001 or PKSM0001/0002)"
+  )
 }

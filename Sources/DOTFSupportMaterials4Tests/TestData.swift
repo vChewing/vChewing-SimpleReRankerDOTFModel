@@ -7,6 +7,7 @@ import Foundation
 public enum DOTFSupportTestsData {
   public static let manifestURL: URL = fixtureURL("manifest.json")
   public static let dotfModelURL: URL = fixtureURL("model/dotf.bin")
+  public static let pksmTestdataURL: URL = fixtureURL("pksm")
 
   public static var resourceRootURL: URL {
     guard let resourceURL = Bundle.module.resourceURL else {
