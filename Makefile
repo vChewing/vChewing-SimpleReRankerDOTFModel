@@ -1,4 +1,4 @@
-.PHONY: lint format lintFormat lintFormatUncommitted build test train fixtures clean
+.PHONY: lint format lintFormat lintFormatUncommitted build test train trainAccelerate fixtures clean
 
 build:
 	swift build -c release
@@ -8,6 +8,9 @@ test:
 
 train:
 	python3 train/train_dotf.py --corpus RawTexts/GenshinChronicle/sample-article-about-genshin-teyvat-story.txt --out-dir .
+
+trainAccelerate:
+	swift run -c release dotf-trainer --corpus RawTexts/GenshinChronicle/sample-article-about-genshin-teyvat-story.txt --out-dir . --length-bucketed
 
 fixtures:
 	python3 Tools/gen_sjtl_testdata.py

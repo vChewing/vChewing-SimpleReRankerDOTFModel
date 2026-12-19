@@ -36,15 +36,27 @@ DOTF_MANIFEST=manifest.json swift run reranker
 先前的 Go 實作已移除；倉庫保留 Python 訓練腳本與資料生成工具：
 
 - `train/train_dotf.py`、`train/dotf_numpy.py`：DOTF0001 模型訓練與 NumPy forward/backward 參考實作。
+- `Sources/DOTFTrainer/`：macOS 專用的 `dotf-trainer` 產品，以 Accelerate（`cblas_sgemm`、vDSP、vForce）實作同一套 DOTF0001 訓練流程。Swift Package 以 `#if os(macOS)` 條件式加入此 target；其他平台不包含。CLI 參數與 `train/train_dotf.py` 對應，並提供 `--grad-check` 有限差分梯度檢查與 `--length-bucketed` 長度分桶批次（依 chunk 長度排序分組，降低 padding、每 epoch 每 chunk 恰跑一次）；權重初始化使用自帶的 SplitMix64 PRNG，因此產生的模型與 Python 版並非逐位元相同。
 - `RawTexts/`：訓練語料（權利屬各作者所有）。
 - `model/dotf.bin`、`manifest.json`：範例模型與 manifest。
 - `Tools/gen_sjtl_testdata.py`：產生 `Sources/DOTFSupportMaterials4Tests/Resources/sjtl/` 的合成 SJTL 測試素材。
 - `Tools/gen_pksm_testdata.py`：以同一組 INMU 例句產生 `Resources/pksm/` 的合成 PKSM0001／PKSM0002 測試素材與 golden。
 
 ```bash
-make train     # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
-make fixtures  # 重生合成 SJTL 與 PKSM 測試素材
+make train            # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
+make trainAccelerate  # 同上，改用 macOS Accelerate 版 dotf-trainer
+make fixtures         # 重生合成 SJTL 與 PKSM 測試素材
 ```
+
+直接執行 Accelerate 訓練工具：
+
+```bash
+swift run -c release dotf-trainer \
+  --corpus RawTexts/GenshinChronicle/sample-article-about-genshin-teyvat-story.txt \
+  --out-dir . --epochs 1500
+```
+
+可用參數與 Python 版相同（`--model-rel`、`--batch-size`、`--dim`、`--layers`、`--heads`、`--ffn`、`--ctx`、`--min-freq`、`--max-chars`、`--lr`、`--seed`、`--log-every`）；另可用 `--grad-check` 在訓練前檢查梯度，或加 `--length-bucketed` 啟用長度分桶批次以減少短 chunk 被長 chunk padding 浪費的算力。
 
 內附範例模型以 `--min-freq 1 --epochs 1500 --lr 3e-3` 訓練，避免低頻字落入 UNK 而扭曲候選分數；`make train` 沿用相同預設。
 
