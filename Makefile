@@ -11,6 +11,7 @@ train:
 
 fixtures:
 	python3 Tools/gen_sjtl_testdata.py
+	python3 Tools/gen_pksm_testdata.py
 
 clean:
 	swift package clean
