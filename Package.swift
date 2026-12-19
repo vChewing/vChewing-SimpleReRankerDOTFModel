@@ -3,6 +3,23 @@
 
 import PackageDescription
 
+#if os(macOS)
+  let trainerProducts: [Product] = [
+    .executable(
+      name: "dotf-trainer",
+      targets: ["DOTFTrainer"]
+    ),
+  ]
+  let trainerTargets: [Target] = [
+    .executableTarget(
+      name: "DOTFTrainer"
+    ),
+  ]
+#else
+  let trainerProducts: [Product] = []
+  let trainerTargets: [Target] = []
+#endif
+
 let package = Package(
   name: "DOTFSupport",
   platforms: [
@@ -23,7 +40,7 @@ let package = Package(
       name: "reranker",
       targets: ["reranker"]
     ),
-  ],
+  ] + trainerProducts,
   targets: [
     .target(
       name: "DOTFSupport"
@@ -42,6 +59,6 @@ let package = Package(
       name: "DOTFSupportTests",
       dependencies: ["DOTFSupport", "DOTFSupportMaterials4Tests"]
     ),
-  ],
+  ] + trainerTargets,
   swiftLanguageModes: [.v6]
 )
