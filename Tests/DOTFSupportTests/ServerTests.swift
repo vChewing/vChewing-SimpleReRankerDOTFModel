@@ -146,22 +146,29 @@ struct ServerTests {
   }
 
   @Test
-  func testFailureReturnsIdentityScores() throws {
+  func testFailureReturnsToolError() throws {
     let manifest = try sampleManifest()
     let line =
       #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"rerank","arguments":{"generation":1,"context":"測試","candidates":[{"text":"事情","score":-1},{"text":"事件","score":-2}]}}}"#
-    let cases: [(String, StubScorer)] = [
-      ("model error", StubScorer { _, _, _ in throw RerankerError.message("boom") }),
-      ("short output", StubScorer { _, _, _ in [1] }),
-      ("non-finite output", StubScorer { _, _, _ in [.nan, 0] }),
+    let cases: [(String, StubScorer, String)] = [
+      ("model error", StubScorer { _, _, _ in throw RerankerError.message("boom") }, "model error: boom"),
+      (
+        "unknown character",
+        StubScorer { _, _, _ in throw RerankerError.message("unknown_character") },
+        "unknown_character"
+      ),
+      ("short output", StubScorer { _, _, _ in [1] }, "model output count mismatch"),
+      ("non-finite output", StubScorer { _, _, _ in [.nan, 0] }, "model output non-finite"),
     ]
-    for (_, stub) in cases {
+    for (_, stub, expectedText) in cases {
       let server = RerankerServer(manifest: manifest, model: stub)
       let obj = callLine(server, line)
       let result = obj["result"] as? [String: Any]
-      #expect((result?["isError"] as? Bool) == false)
-      let scores = (result?["structuredContent"] as? [String: Any])?["scores"] as? [Double]
-      #expect(scores == [0, 0])
+      #expect((result?["isError"] as? Bool) == true)
+      #expect(result?["structuredContent"] == nil)
+      let content = result?["content"] as? [[String: Any]]
+      let text = content?.first?["text"] as? String ?? ""
+      #expect(text.contains(expectedText))
     }
   }
 

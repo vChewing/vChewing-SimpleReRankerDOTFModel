@@ -63,8 +63,8 @@ make fixtures  # 重生合成 SJTL 與 PKSM 測試素材
 }
 ```
 
-`scores` 永遠與 `candidates` 等長、同序且為有限數值；舊的 `selected`／`order`／`confidence` 不再出現。
-模型失敗、長度不符或非有限值時，回傳與候選等長的全 0 分數，讓宿主 fail-open 維持統計首選；單次請求的逾時由宿主控制（目前預設 2 秒）。
+`scores` 成功時永遠與 `candidates` 等長、同序且為有限數值；舊的 `selected`／`order`／`confidence` 不再出現。
+模型失敗（例如靈犀模型遇到 vocab 未知字元而依 manifest 契約作 whole-case fallback）、輸出不符長度或非有限值時，回傳 MCP tool error（`isError: true` 與錯誤文字），不再靜默回全零分數；宿主據此 fail-open 維持統計首選。單次請求的逾時由宿主控制（目前預設 2 秒）。
 分數由模型以 log10 機率計算，再依 manifest 的 `score_base`（`log10`、`e`／`ln`、`log2`）換算。
 
 ## 支援的模型格式
