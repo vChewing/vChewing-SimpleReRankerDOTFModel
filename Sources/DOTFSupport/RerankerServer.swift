@@ -273,28 +273,27 @@ public final class RerankerServer {
     }
     context = trimContextSuffix(context, maxRunes: manifest.contextRunes)
 
-    var scores = [Double](repeating: 0, count: texts.count)
-    var lls: [Double]?
-    var scoreError: Error?
-    do {
-      lls = try model.score(context: context, readingChain: readingChain, candidates: texts)
-    } catch {
-      scoreError = error
-    }
     let factor = scoreBaseFactor(manifest.scoreBase)
-    if scoreError == nil, let lls = lls, lls.count == texts.count, factor > 0 {
-      var valid = true
-      for (i, raw) in lls.enumerated() {
-        let scaled = raw * factor
-        if !raw.isFinite || !scaled.isFinite {
-          valid = false
-          break
-        }
-        scores[i] = scaled
+    guard factor > 0 else {
+      return ([:], "unsupported score_base: \(manifest.scoreBase)")
+    }
+    let rawScores: [Double]
+    do {
+      rawScores = try model.score(context: context, readingChain: readingChain, candidates: texts)
+    } catch {
+      return ([:], "model error: \(error.localizedDescription)")
+    }
+    guard rawScores.count == texts.count else {
+      return ([:], "model output count mismatch: expected \(texts.count), got \(rawScores.count)")
+    }
+    var scores = [Double]()
+    scores.reserveCapacity(rawScores.count)
+    for (index, raw) in rawScores.enumerated() {
+      let scaled = raw * factor
+      guard raw.isFinite, scaled.isFinite else {
+        return ([:], "model output non-finite at index \(index)")
       }
-      if !valid {
-        scores = [Double](repeating: 0, count: texts.count)
-      }
+      scores.append(scaled)
     }
     return (["generation": generation, "scores": scores], nil)
   }
