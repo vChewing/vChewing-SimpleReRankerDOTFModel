@@ -39,7 +39,7 @@ DOTF_MANIFEST=manifest.json swift run reranker
 - `Sources/DOTFTrainer/`：macOS 專用的 `dotf-trainer` 產品，以 Accelerate（`cblas_sgemm`、vDSP、vForce）實作同一套 DOTF0001 訓練流程。Swift Package 以 `#if os(macOS)` 條件式加入此 target；其他平台不包含。CLI 參數與 `train/train_dotf.py` 對應，並提供 `--grad-check` 有限差分梯度檢查與 `--length-bucketed` 長度分桶批次（依 chunk 長度排序分組，降低 padding、每 epoch 每 chunk 恰跑一次）；權重初始化使用自帶的 SplitMix64 PRNG，因此產生的模型與 Python 版並非逐位元相同。
 - `RawTexts/`：訓練語料（權利屬各作者所有）。
 - `model/dotf.bin`、`manifest.json`：範例模型與 manifest。
-- `Tools/gen_pksm_testdata.py`：以同一組 INMU 例句產生 `Resources/pksm/` 的合成 PKSM0001／PKSM0002 測試素材與 golden。
+- `Tools/gen_pksm_testdata.py`：以同一組 INMU 例句產生 `Resources/pksm/` 的合成 PKSM0001／PKSM0002／PKSM0003 測試素材與 golden。
 
 ```bash
 make train            # 以內附範例語料重訓 DOTF0001 模型；只更新 manifest 的 model 與 model_crc32
@@ -86,10 +86,10 @@ swift run -c release dotf-trainer \
 內附的範例模型在 `model/dotf.bin`，manifest 在 `manifest.json`。
 詳細訓練腳本與資料在 `train/`、`RawTexts/`。
 
-### PKSM0001–0002（Project Key）
+### PKSM0001–0003（Project Key）
 
-Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 FP16、PKSM0002 為 per-row 對稱 INT8，可選 self-normalized 旗標。
-分數為整句（含句尾 `[SEP]`）的 log10 機率；**不讀 `readingChain`**。上下文依 Project Key 宿主規則處理：最近 62 個漢字、略過軟標點、其他非漢字折成 `[SEP][CLS]` 邊界，並依最長候選截 prefix。
+Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 FP16、PKSM0002 為 per-row 對稱 INT8、PKSM0003 為 Group-32 對稱 INT4（`tokenEmbedding` 保持 per-row INT8，其餘矩陣每 32 欄 18 bytes：FP16 scale＋16 bytes 4-bit 打包），皆可選 self-normalized 旗標。
+分數為整句（含句尾 `[SEP]`）的 log10 機率；**不讀 `readingChain`**。上下文依 Project Key 宿主規則處理：最近 112 個漢字、略過軟標點、其他非漢字折成 `[SEP][CLS]` 邊界，並依最長候選截 prefix。
 模型檔為使用者自備的資料（Project Key 發行版所附權重為 CC-BY-SA-4.0）；本倉只含自製合成 fixture，不含真模型或第三方程式碼。
 
 ## 產生 draft manifest
@@ -98,7 +98,7 @@ Project Key 的字元級 GPT-2 整句模型（`sentence.bin`）：PKSM0001 為 F
 reranker --write-draft-manifest <model-file-or-package-dir> [--output <path>]
 ```
 
-支援 DOTF0001、PKSM0001／PKSM0002 檔案。
+支援 DOTF0001、PKSM0001／PKSM0002／PKSM0003 檔案。
 未指定 `--output` 時輸出到 stdout。PKSM 的 draft 以模型 header 的 context 推導 `context_runes` 與 `max_syllables`；policy 數值（weight／margin／tau）仍需另行校準。
 
 ## 目錄

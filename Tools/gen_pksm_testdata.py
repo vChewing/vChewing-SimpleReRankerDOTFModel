@@ -3,7 +3,7 @@
 # ====================
 # This code is released under the SPDX-License-Identifier: `LGPL-3.0-or-later`.
 
-"""Generate deterministic synthetic PKSM0001/PKSM0002 fixtures for the Swift reader tests.
+"""Generate deterministic synthetic PKSM0001/PKSM0002/PKSM0003 fixtures for the Swift reader tests.
 
 The tiny GPT-2 models use the INMU example sentences below.
 No Project Key code or weights are copied; the expected log10 probabilities are
@@ -25,7 +25,7 @@ LN_EPS = 1e-5
 CLS = 2
 SEP = 3
 UNK = 1
-MAX_CONTEXT_PREFIX = 62
+MAX_CONTEXT_PREFIX = 112
 CONTEXT_STEP = 16
 SOFT = set("，、：「」『』（）〈〉《》“”‘’—…·－ 　")
 
@@ -262,6 +262,99 @@ def write_v2(path: Path, model: dict, flags: int = 0, self_norm_logz: float | No
     path.write_bytes(out)
 
 
+
+def pack_q4_g32(matrix: list[list[float]]) -> tuple[list[bytes], list[list[float]]]:
+    """Pack a matrix as Group-32 symmetric INT4 blocks (18 B per 32 cols).
+
+    Returns the packed row bytes (FP16 scale + 16 packed nibble bytes per group)
+    and the dequantized float32 values used for the independent golden pass.
+    """
+    packed_rows: list[bytes] = []
+    dequant_rows: list[list[float]] = []
+    for row in matrix:
+        if len(row) % 32 != 0:
+            raise ValueError(f"cols={len(row)} must be a multiple of 32")
+        packed = bytearray()
+        dequant: list[float] = []
+        for start in range(0, len(row), 32):
+            group = row[start:start + 32]
+            peak = max(abs(v) for v in group)
+            scale = f32(f16(max(peak / 7.0, 1e-7)))
+            nibbles = []
+            for v in group:
+                q = max(-7, min(7, int(round(v / scale))))
+                nibbles.append(q + 8)
+                dequant.append(f32(scale * q))
+            packed.extend(struct.pack("<e", scale))
+            for i in range(16):
+                packed.append(nibbles[i] | (nibbles[16 + i] << 4))
+        packed_rows.append(bytes(packed))
+        dequant_rows.append(dequant)
+    return packed_rows, dequant_rows
+
+
+def quantize_model_q4(model: dict) -> dict:
+    out = dict(model)
+    out["wte_scales"], out["wte_q"] = quantize_rows(model["wte"])
+    out["wte"] = dequantize_rows(out["wte_scales"], out["wte_q"])
+    layer_out = []
+    for layer in model["layers_w"]:
+        item = dict(layer)
+        for key in ("attn", "proj", "fc", "fc_proj"):
+            matrix_key = key + "_w"
+            packed, dequant = pack_q4_g32(layer[matrix_key])
+            item[key + "_q4"] = packed
+            item[matrix_key] = dequant
+        layer_out.append(item)
+    out["layers_w"] = layer_out
+    return out
+
+
+def write_v3(path: Path, model: dict, flags: int = 0, self_norm_logz: float | None = None):
+    if model["embd"] % 32 != 0:
+        raise ValueError("PKSM0003 requires embd % 32 == 0")
+    if self_norm_logz is not None:
+        flags |= 2
+    out = bytearray()
+    out += b"PKSM0003"
+    out += struct.pack("<6I", model["vocab"], model["layers"], model["heads"],
+                       model["embd"], model["ctx"], flags)
+    out += struct.pack(f"<{model['vocab']}I", *codepoints_for(model))
+
+    def vector(values: list[float]):
+        out.extend(struct.pack(f"<{len(values)}f", *values))
+
+    def int8_matrix(scales: list[float], rows: list[list[int]]):
+        out.extend(struct.pack(f"<{len(scales)}f", *scales))
+        for row in rows:
+            out.extend(struct.pack(f"<{len(row)}b", *row))
+
+    def q4_matrix(packed_rows: list[bytes]):
+        for packed in packed_rows:
+            out.extend(packed)
+
+    int8_matrix(model["wte_scales"], model["wte_q"])
+    vector(model["pos"])
+    for layer in model["layers_w"]:
+        vector(layer["ln1_w"])
+        vector(layer["ln1_b"])
+        q4_matrix(layer["attn_q4"])
+        vector(layer["attn_b"])
+        q4_matrix(layer["proj_q4"])
+        vector(layer["proj_b"])
+        vector(layer["ln2_w"])
+        vector(layer["ln2_b"])
+        q4_matrix(layer["fc_q4"])
+        vector(layer["fc_b"])
+        q4_matrix(layer["fc_proj_q4"])
+        vector(layer["fc_proj_b"])
+    vector(model["lnf_w"])
+    vector(model["lnf_b"])
+    if flags & 2:
+        assert self_norm_logz is not None
+        out += struct.pack("<f", f32(self_norm_logz))
+    path.write_bytes(out)
+
 def build_favored_model(favored: bool = True) -> dict:
     chars = ["候", "選", "字", "自"]
     vocab = 5 + len(chars)
@@ -452,12 +545,17 @@ def main():
     v1 = quantize_v1_to_f16(base)
     v2 = quantize_model(base)
     self_norm_logz = f32(math.log(base["vocab"]) + 0.25)
+    base_q4 = build_model(layers=2, heads=2, embd=32, ctx=128, seed=503)
+    v3 = quantize_model_q4(base_q4)
+    v3_self_norm_logz = f32(math.log(v3["vocab"]) + 0.25)
     favored = build_favored_model()
     uniform = build_favored_model(favored=False)
 
     write_v1(OUT / "synthetic-v1-fp16.pksm", v1)
     write_v2(OUT / "synthetic-v2-int8.pksm", v2)
     write_v2(OUT / "synthetic-v2-int8-selfnorm.pksm", v2, self_norm_logz=self_norm_logz)
+    write_v3(OUT / "synthetic-v3-q4.pksm", v3)
+    write_v3(OUT / "synthetic-v3-q4-selfnorm.pksm", v3, self_norm_logz=v3_self_norm_logz)
     write_v1(OUT / "synthetic-v1-favored.pksm", favored)
     write_v1(OUT / "synthetic-v1-uniform.pksm", uniform)
 
@@ -478,6 +576,19 @@ def main():
             )
             item_count += 1
     (OUT / "items-pksm.tsv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    v3_lines = []
+    for context, candidates in make_items():
+        longest = max(len(c) for c in candidates)
+        prefix = encode_context(v3, context, longest)
+        for candidate in candidates:
+            cand = encode_candidate(v3, candidate)
+            v3_score = model_score(v3, prefix + cand)
+            v3_self_score = model_score(v3, prefix + cand, self_norm_logz=v3_self_norm_logz)
+            v3_lines.append(
+                "\t".join([context, candidate, repr(v3_score), repr(v3_self_score)])
+            )
+    (OUT / "items-pksm-v3.tsv").write_text("\n".join(v3_lines) + "\n", encoding="utf-8")
     favored_path = OUT / "synthetic-v1-favored.pksm"
     favored_crc = zlib.crc32(favored_path.read_bytes()) & 0xFFFFFFFF
     manifest = {
@@ -498,7 +609,7 @@ def main():
     (OUT / "manifest-favored.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
-    print(f"wrote 5 models, {item_count} items, and manifest-favored.json to {OUT}")
+    print(f"wrote 7 models, {item_count} items, and manifest-favored.json to {OUT}")
 
 
 if __name__ == "__main__":
